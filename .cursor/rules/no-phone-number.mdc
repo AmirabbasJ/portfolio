@@ -1,0 +1,13 @@
+---
+description: Never include phone number in this portfolio project
+alwaysApply: true
+---
+
+# No phone number
+
+Do not add, restore, or suggest the user's phone number anywhere in this project.
+
+- Do not add a `phone` field to resume/contact data (e.g. `src/data/resume.ts`)
+- Do not add phone links (`tel:`) or phone display in UI
+- If asked to add contact info, use email and social links only
+- If existing code references a phone number, remove it rather than updating it
