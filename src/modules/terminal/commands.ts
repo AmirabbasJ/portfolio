@@ -49,10 +49,10 @@ function historyCmd(history: string[]): CommandResult {
 
 const fileCommandResultMap: Record<string, CommandResult> = {
   'status.txt': statusCmd(),
+  'LINKDENT.md': experienceCmd(['linkdent']),
+  'PERSA.md': experienceCmd(['persa']),
   'DROPP.md': experienceCmd(['dropp']),
-  'WESTEINDE.md': experienceCmd(['westeinde']),
   'STARTDONE.md': experienceCmd(['startdone']),
-  'THEPERSA.md': experienceCmd(['thepersa']),
   'about.txt': aboutCmd(),
   'skills.json': skillsCmd([]),
   'contact.md': contactCmd(),
@@ -100,10 +100,10 @@ export function whoamiCmd(): CommandResult {
         { text: ' — React & Next.js for 4+ years.' }
       ),
       text(
-        '  Building multi-tenant platforms, health dashboards, and production admin systems end-to-end.'
+        '  Building healthcare, logistics, IoT, and B2B systems — owning architecture, performance, and production delivery.'
       ),
       text(
-        '  Currently at Tandartspraktijk Westeinde — maintaining LinkDent, a B2B dental platform for clinics & practitioners.'
+        '  Currently at Linkdent — sole engineer on a Dutch dental lab platform (scan-to-delivery) under AVG/GDPR.'
       ),
     ],
   };
@@ -397,7 +397,7 @@ export function runCommand({
     default:
       return {
         lines: [
-          text(`command not found: ${rawName}`, 'error'),
+          text(`command not found: ${rawName!}`, 'error'),
           text("Type 'help' for available commands.", 'dim'),
         ],
       };
