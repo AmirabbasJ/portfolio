@@ -1,6 +1,6 @@
 export const fileSystem = {
   home: ['status.txt'],
-  work: ['LINKDENT.md', 'PERSA.md', 'DROPP.md', 'STARTDONE.md'],
+  work: ['ETE.md', 'LINKDENT.md', 'DROPP.md', 'STARTDONE.md'],
   about: ['about.txt', 'skills.json'],
   contact: ['contact.md'],
 } as const;
@@ -8,7 +8,7 @@ export const fileSystem = {
 export type Directory = keyof typeof fileSystem;
 export const directories = Object.keys(fileSystem) as Directory[];
 
-export const CAREER_START = new Date('2022-07-01T00:00:00Z');
+export const CAREER_START = new Date('2022-02-01T00:00:00Z');
 
 export function formatUptime(now = new Date()): string {
   const ms = Math.max(0, now.getTime() - CAREER_START.getTime());

@@ -49,8 +49,8 @@ function historyCmd(history: string[]): CommandResult {
 
 const fileCommandResultMap: Record<string, CommandResult> = {
   'status.txt': statusCmd(),
+  'ETE.md': experienceCmd(['ete']),
   'LINKDENT.md': experienceCmd(['linkdent']),
-  'PERSA.md': experienceCmd(['persa']),
   'DROPP.md': experienceCmd(['dropp']),
   'STARTDONE.md': experienceCmd(['startdone']),
   'about.txt': aboutCmd(),
@@ -95,15 +95,15 @@ export function whoamiCmd(): CommandResult {
   return {
     lines: [
       mixed(
-        { text: '  Frontend engineer who ships. ' },
+        { text: '  Software engineer who ships. ' },
         { text: profile.name, tone: 'accent' },
-        { text: ' — React & Next.js for 4+ years.' }
+        { text: ' — React, Next.js & TypeScript for 4+ years.' }
       ),
       text(
-        '  Building healthcare, logistics, IoT, and B2B systems — owning architecture, performance, and production delivery.'
+        '  Frontend-first, full-stack capable — owning architecture and features end-to-end, from database to UI, with AI-assisted development.'
       ),
       text(
-        '  Currently at Linkdent — sole engineer on a Dutch dental lab platform (scan-to-delivery) under AVG/GDPR.'
+        '  Currently at ETE — cross-border e-commerce across API, storefront, WMS, seller desk, and crawler.'
       ),
     ],
   };
