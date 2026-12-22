@@ -1,5 +1,5 @@
 import type { Directory, OutputLine } from '@modules/terminal';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 
 import {
   aboutCmd,
@@ -16,12 +16,15 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
 
 import { DirectoryNav } from '../components/DirectoryNav';
 import { OutputBlock } from '../components/OutputBlock';
+import { QuickBar } from '../components/QuickBar';
+import { RunCommandContext } from '../components/RunCommandContext';
 import { SystemHeader } from '../components/SystemHeader';
 
 type ScrollLine =
@@ -77,6 +80,18 @@ function directorySeed(id: Directory): OutputLine[] {
 
 const placeholder = 'type a command (try: help)';
 
+const TOAST_MS = 1800;
+const ANCHOR_OFFSET = 12;
+
+async function writeClipboard(value: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 interface TerminalProps {
   onShutdown: () => void;
 }
@@ -98,6 +113,10 @@ export function Terminal({ onShutdown }: TerminalProps) {
   const [autoComplete, setAutoComplete] = useState<string>('');
   const [autoCompleteMatches, setAutoCompleteMatches] = useState<string[]>([]);
   const [selectedMatchIndex, setSelectedMatchIndex] = useState<number | null>(
+    null
+  );
+
+  const [toast, setToast] = useState<{ text: string; ok: boolean } | null>(
     null
   );
 
@@ -150,7 +169,8 @@ export function Terminal({ onShutdown }: TerminalProps) {
       ? null
       : autoCompleteMatches.at(selectedMatchIndex);
 
-  const stickModeRef = useRef<'bottom' | 'top'>('top');
+  // 'anchor' keeps the latest typed command in view when its output is taller than the screen
+  const stickModeRef = useRef<'anchor' | 'bottom' | 'top'>('top');
 
   useLayoutEffect(() => {
     if (stickModeRef.current === 'top') {
@@ -163,12 +183,76 @@ export function Terminal({ onShutdown }: TerminalProps) {
       return;
     }
 
+    if (stickModeRef.current === 'anchor') {
+      stickModeRef.current = 'bottom';
+      const el = scrollRef.current;
+      const typed = el?.querySelectorAll('[data-typed]');
+      const last = typed?.[typed.length - 1];
+
+      if (el && last) {
+        const target =
+          el.scrollTop +
+          last.getBoundingClientRect().top -
+          el.getBoundingClientRect().top -
+          ANCHOR_OFFSET;
+
+        if (el.scrollHeight - target > el.clientHeight) {
+          el.scrollTop = target;
+          return;
+        }
+      }
+    }
+
     bottomRef.current?.scrollIntoView({ block: 'end' });
   }, [scroll, directory, autoCompleteMatches.length, selectedMatchIndex]);
 
   const focusInput = useCallback(() => {
     inputRef.current?.focus({ preventScroll: true });
   }, []);
+
+  const onSurfaceClick = useCallback(
+    (e: MouseEvent) => {
+      if ((e.target as HTMLElement).closest('button, a')) return;
+      if (window.getSelection()?.toString()) return;
+      focusInput();
+    },
+    [focusInput]
+  );
+
+  const copy = useCallback((value: string) => {
+    void writeClipboard(value).then((ok) => {
+      setToast(
+        ok
+          ? { text: `copied ${value}`, ok }
+          : { text: `couldn't copy — ${value}`, ok }
+      );
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(null), TOAST_MS);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
+  useEffect(() => {
+    const onGlobalKey = (e: globalThis.KeyboardEvent) => {
+      if (document.activeElement === inputRef.current) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement;
+      if (target.closest('input, textarea, [contenteditable]')) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        focusInput();
+      } else if (e.key.length === 1 && !target.closest('button, a')) {
+        focusInput();
+      }
+    };
+
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [focusInput]);
 
   useEffect(() => {
     if (window.matchMedia('(hover: none), (pointer: coarse)').matches) return;
@@ -247,6 +331,10 @@ export function Terminal({ onShutdown }: TerminalProps) {
         return;
       }
 
+      if (result.copy) {
+        copy(result.copy);
+      }
+
       if (result.openUrl) {
         window.open(result.openUrl, '_blank', 'noopener,noreferrer');
       }
@@ -256,7 +344,7 @@ export function Terminal({ onShutdown }: TerminalProps) {
         window.location.hash = result.directory;
       }
 
-      stickModeRef.current = 'bottom';
+      stickModeRef.current = 'anchor';
       setScroll((prev) => [
         ...prev,
         { id: nextId(), kind: 'typed', text: value },
@@ -267,7 +355,12 @@ export function Terminal({ onShutdown }: TerminalProps) {
       setInputValue('');
     },
     // eslint-disable-next-line @eslint-react/exhaustive-deps
-    [history, directory, setInputValue]
+    [history, directory, setInputValue, copy]
+  );
+
+  const runCommandValue = useMemo(
+    () => ({ run: submit, copy }),
+    [submit, copy]
   );
 
   const cycleDirectory = (dir: -1 | 1) => {
@@ -321,6 +414,16 @@ export function Terminal({ onShutdown }: TerminalProps) {
 
       return;
     }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setInputValue('');
+      setAutoComplete('');
+      setAutoCompleteMatches([]);
+      setSelectedMatchIndex(null);
+      setHistIndex(null);
+      return;
+    }
+
     if (e.key !== 'Shift') {
       setAutoCompleteMatches([]);
       setSelectedMatchIndex(null);
@@ -398,97 +501,111 @@ export function Terminal({ onShutdown }: TerminalProps) {
   };
 
   return (
-    <div className="os">
-      <SystemHeader />
-      <div className="os-rule" />
+    <RunCommandContext value={runCommandValue}>
+      <div className="os">
+        <SystemHeader />
+        <div className="os-rule" />
 
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
-      <main
-        className="os-main"
-        onClick={focusInput}
-        onKeyDown={focusInput}
-        role="application"
-        aria-label="AJ operating system"
-      >
-        <div className="os-scroll" ref={scrollRef}>
-          {scroll.map((block) =>
-            block.kind === 'typed' ? (
-              <div className="out-line out-line--cmd" key={block.id}>
-                <span className="out-dollar">$</span>
-                <span>{block.text}</span>
-              </div>
-            ) : (
-              <OutputBlock key={block.id} lines={block.lines} />
-            )
-          )}
-          {autoCompleteMatches.length > 0 && (
-            <div className="out-line out-line--autoComplete">
-              {autoCompleteMatches.map((m, index) => (
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+        <main
+          className="os-main"
+          onClick={onSurfaceClick}
+          onKeyDown={focusInput}
+          role="application"
+          aria-label="AJ operating system"
+        >
+          <div className="os-scroll" ref={scrollRef}>
+            {scroll.map((block) =>
+              block.kind === 'typed' ? (
                 <div
-                  className={`out-line tone-dim out-line--autoComplete-item ${selectedMatchIndex === index ? 'is-active' : ''}`}
-                  key={m}
+                  className="out-line out-line--cmd"
+                  key={block.id}
+                  data-typed
                 >
-                  {m.split(' ').at(-1)}
+                  <span className="out-dollar">$</span>
+                  <span>{block.text}</span>
                 </div>
-              ))}
-            </div>
-          )}
-          <div ref={bottomRef} />
-        </div>
-      </main>
-
-      <div className="os-rule" />
-
-      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
-      <div className="os-input" onClick={focusInput}>
-        <span className="os-input__prompt">
-          <span className="tone-accent">aj@portfolio</span>
-          <span>:~$</span>
-        </span>
-        <span className="term-input-wrap">
-          <input
-            ref={inputRef}
-            className="term-input"
-            value={input}
-            placeholder={placeholder}
-            onChange={(e) => {
-              const v = e.target.value;
-              const pos = e.target.selectionStart ?? v.length;
-
-              setInputValue(v.trimStart(), pos);
-            }}
-            onKeyDown={onKeyDown}
-            onKeyUp={syncCaret}
-            onClick={syncCaret}
-            onSelect={syncCaret}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            autoComplete="off"
-            aria-label="Terminal command"
-          />
-          <span className="term-ghost" aria-hidden="true">
-            {input ? (
-              <>
-                {input.slice(0, Math.min(caret, input.length))}
-                <span className="term-caret" />
-                {input.slice(Math.min(caret, input.length))}
-                {caret >= input.length ? (
-                  <span className="term-placeholder">{autoComplete}</span>
-                ) : null}
-              </>
-            ) : (
-              <>
-                <span className="term-caret" />
-                <span className="term-placeholder">{placeholder}</span>
-              </>
+              ) : (
+                <OutputBlock key={block.id} lines={block.lines} />
+              )
             )}
-          </span>
-        </span>
-      </div>
+            {autoCompleteMatches.length > 0 && (
+              <div className="out-line out-line--autoComplete">
+                {autoCompleteMatches.map((m, index) => (
+                  <div
+                    className={`out-line tone-dim out-line--autoComplete-item ${selectedMatchIndex === index ? 'is-active' : ''}`}
+                    key={m}
+                  >
+                    {m.split(' ').at(-1)}
+                  </div>
+                ))}
+              </div>
+            )}
+            <div ref={bottomRef} />
+          </div>
+        </main>
 
-      <div className="os-rule" />
-      <DirectoryNav active={directory} onSelect={goDirectory} />
-    </div>
+        <div className="os-rule" />
+        <QuickBar />
+
+        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events */}
+        <div className="os-input" onClick={focusInput}>
+          <span className="os-input__prompt">
+            <span className="tone-accent">aj@portfolio</span>
+            <span>:~$</span>
+          </span>
+          <span className="term-input-wrap">
+            <input
+              ref={inputRef}
+              className="term-input"
+              value={input}
+              placeholder={placeholder}
+              onChange={(e) => {
+                const v = e.target.value;
+                const pos = e.target.selectionStart ?? v.length;
+
+                setInputValue(v.trimStart(), pos);
+              }}
+              onKeyDown={onKeyDown}
+              onKeyUp={syncCaret}
+              onClick={syncCaret}
+              onSelect={syncCaret}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              autoComplete="off"
+              aria-label="Terminal command"
+            />
+            <span className="term-ghost" aria-hidden="true">
+              {input ? (
+                <>
+                  {input.slice(0, Math.min(caret, input.length))}
+                  <span className="term-caret" />
+                  {input.slice(Math.min(caret, input.length))}
+                  {caret >= input.length ? (
+                    <span className="term-placeholder">{autoComplete}</span>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <span className="term-caret" />
+                  <span className="term-placeholder">{placeholder}</span>
+                </>
+              )}
+            </span>
+          </span>
+        </div>
+
+        <div className="os-rule" />
+        <DirectoryNav active={directory} onSelect={goDirectory} />
+
+        <div
+          className={`toast${toast ? ' is-visible' : ''}${toast?.ok === false ? ' is-error' : ''}`}
+          role="status"
+        >
+          {toast?.text}
+        </div>
+      </div>
+    </RunCommandContext>
   );
 }

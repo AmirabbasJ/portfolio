@@ -1,14 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { BootScreen } from '../components/BootScreen';
 import { ParallaxBg } from '../components/ParallaxBg';
 import './index.css';
 import { Terminal } from './Terminal';
 
-type Phase = 'dead' | 'flash' | 'live';
+type Phase = 'boot' | 'dead' | 'flash' | 'live';
+
+const BOOT_KEY = 'aj-booted';
+
+function shouldBoot() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    return false;
+
+  try {
+    return sessionStorage.getItem(BOOT_KEY) == null;
+  } catch {
+    return false;
+  }
+}
 
 export default function App() {
-  const [phase, setPhase] = useState<Phase>('live');
+  const [phase, setPhase] = useState<Phase>(() =>
+    shouldBoot() ? 'boot' : 'live'
+  );
+
+  const finishBoot = useCallback(() => {
+    try {
+      sessionStorage.setItem(BOOT_KEY, '1');
+    } catch {
+      // storage unavailable — boot again next time
+    }
+
+    setPhase('live');
+  }, []);
 
   const beginShutdown = useCallback(() => {
     setPhase('flash');
@@ -37,6 +63,8 @@ export default function App() {
 
   return (
     <>
+      <div className="crt-overlay" aria-hidden="true" />
+      {phase === 'boot' && <BootScreen onDone={finishBoot} />}
       {phase === 'live' && (
         <div className="crt-stage">
           <ParallaxBg />

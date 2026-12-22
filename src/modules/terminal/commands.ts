@@ -4,7 +4,7 @@ import type { OutputLine } from './outputLine';
 import type { Directory } from './system';
 
 import { normalizePath } from '../../utils/normalizePath';
-import { heading, mixed, para, text } from './outputLine';
+import { actions, heading, mixed, para, tags, text } from './outputLine';
 import { directories, fileSystem } from './system';
 
 export interface CommandResult {
@@ -13,6 +13,7 @@ export interface CommandResult {
   clear?: boolean;
   directory?: Directory;
   shutdown?: boolean;
+  copy?: string;
 }
 
 export const COMMANDS = [
@@ -35,6 +36,8 @@ export const COMMANDS = [
   'status',
   'cd',
   'cat',
+  'copy',
+  'info',
   'shutdown',
 ].toSorted();
 
@@ -58,28 +61,40 @@ const fileCommandResultMap: Record<string, CommandResult> = {
   'contact.md': contactCmd(),
 };
 
+function helpRow(cmd: string, alias: string, desc: string): OutputLine {
+  const pad = 23 - cmd.length - alias.length;
+  return mixed(
+    { text: '  ' },
+    { text: cmd, tone: 'accent', cmd },
+    { text: `${alias}${' '.repeat(Math.max(1, pad))}${desc}` }
+  );
+}
+
 function helpCmd(): CommandResult {
   return {
     lines: [
-      text('Available commands', 'dim'),
-      text('  help                   Show this list'),
-      text('  whoami                 Bio'),
-      text('  experience | exp       Work history (exp <company>)'),
-      text('  skills | skill         Tech inventory'),
-      text('  status                 Live status block'),
-      text('  contact                Email / GitHub / LinkedIn'),
-      text('  github | gh            Open GitHub'),
-      text('  linkedin | li          Open LinkedIn'),
-      text('  info                   System summary'),
-      text('  ls                     Virtual filesystem'),
-      text('  clear                  Clear scrollback'),
+      text('Available commands — click any to run', 'dim'),
+      helpRow('help', '', 'Show this list'),
+      helpRow('whoami', '', 'Bio'),
+      helpRow('exp', ' | experience', 'Work history (exp <company>)'),
+      helpRow('skills', ' | skill', 'Tech inventory'),
+      helpRow('status', '', 'Live status block'),
+      helpRow('contact', '', 'Email / GitHub / LinkedIn'),
+      helpRow('copy', '', 'Copy email to clipboard'),
+      helpRow('github', ' | gh', 'Open GitHub'),
+      helpRow('linkedin', ' | li', 'Open LinkedIn'),
+      helpRow('info', '', 'System summary'),
+      helpRow('ls', '', 'Virtual filesystem'),
+      helpRow('clear', '', 'Clear scrollback'),
       mixed(
-        { text: '  shutdown               ' },
+        { text: '  ' },
+        { text: 'shutdown', tone: 'accent', cmd: 'shutdown' },
+        { text: '               ' },
         { text: 'Probably not a good idea', tone: 'error' }
       ),
       {
         kind: 'tip',
-        text: '← → directories when input empty · Tab autocomplete · Ctrl+L clear',
+        text: '← → directories when input empty · Tab autocomplete · / focus · Ctrl+L clear',
       },
     ],
   };
@@ -105,6 +120,12 @@ export function whoamiCmd(): CommandResult {
       text(
         '  Currently at ETE — cross-border e-commerce across API, storefront, WMS, seller desk, and crawler.'
       ),
+      actions(
+        { label: 'experience', cmd: 'exp' },
+        { label: 'skills', cmd: 'skills' },
+        { label: 'contact', cmd: 'contact' },
+        { label: 'help', cmd: 'help' }
+      ),
     ],
   };
 }
@@ -122,7 +143,13 @@ export function statusCmd(): CommandResult {
         key: 'FOCUS',
         value: 'React · Next.js · TypeScript',
       },
-      { kind: 'key-value', key: 'CONTACT', value: profile.contact.email },
+      {
+        kind: 'key-value',
+        key: 'CONTACT',
+        value: profile.contact.email,
+        href: `mailto:${profile.contact.email}`,
+        copy: true,
+      },
       {
         kind: 'badge',
         text: 'OPEN TO WORK — FREELANCE + FULL-TIME',
@@ -131,32 +158,40 @@ export function statusCmd(): CommandResult {
   };
 }
 
+function jobSlug(company: string) {
+  return company.split(' ')[0]!.toLowerCase();
+}
+
 export function experienceCmd(args: string[]): CommandResult {
   const query = args.join(' ').trim().toLowerCase();
 
   if (!query) {
     const lines: OutputLine[] = [
-      text(`${experience.length} entries — type: exp <company>`, 'dim'),
+      text(
+        `${experience.length} entries — click one, or type: exp <company>`,
+        'dim'
+      ),
     ];
     experience.forEach((job, i) => {
-      const n = String(i + 1).padStart(2, '0');
-      lines.push(
-        mixed(
-          { text: `${n}  `, tone: 'dim' },
-          { text: job.company.toUpperCase(), tone: 'accent' },
-          { text: `  ${job.role}` }
-        ),
-        text(`    ${job.location} · ${job.period}`, 'dim', 'lg')
-      );
+      lines.push({
+        kind: 'entry',
+        index: i + 1,
+        title: job.company.toUpperCase(),
+        subtitle: job.role,
+        meta: `${job.location} · ${job.period}`,
+        cmd: `exp ${jobSlug(job.company)}`,
+        current: job.period.includes('Present'),
+      });
     });
     return { lines };
   }
 
-  const job = experience.find(
+  const jobIndex = experience.findIndex(
     (j) =>
       j.company.toLowerCase().includes(query) ||
       j.location.toLowerCase().includes(query)
   );
+  const job = experience[jobIndex];
 
   if (!job) {
     return {
@@ -167,6 +202,9 @@ export function experienceCmd(args: string[]): CommandResult {
     };
   }
 
+  const prev = experience[jobIndex - 1];
+  const next = experience[jobIndex + 1];
+
   return {
     lines: [
       text(job.company.toUpperCase(), 'accent'),
@@ -174,9 +212,28 @@ export function experienceCmd(args: string[]): CommandResult {
       heading(job.period, 'dim'),
       text(job.summary),
       heading('TECH', 'dim'),
-      text(job.tech.join(' · ')),
+      tags(job.tech),
       heading('HIGHLIGHTS', 'dim'),
       ...job.highlights.map((h) => para(`› ${h}`)),
+      actions(
+        ...(prev
+          ? [
+              {
+                label: `← ${prev.company}`,
+                cmd: `exp ${jobSlug(prev.company)}`,
+              },
+            ]
+          : []),
+        { label: 'all roles', cmd: 'exp' },
+        ...(next
+          ? [
+              {
+                label: `${next.company} →`,
+                cmd: `exp ${jobSlug(next.company)}`,
+              },
+            ]
+          : [])
+      ),
     ],
   };
 }
@@ -200,7 +257,7 @@ export function skillsCmd(args: string[]): CommandResult {
 
   for (const group of groups) {
     lines.push(heading(group.label.toUpperCase(), 'accent'));
-    lines.push(text(`  ${group.items.join(' · ')}`));
+    lines.push(tags(group.items));
   }
 
   return { lines };
@@ -215,6 +272,7 @@ export function contactCmd(): CommandResult {
         key: 'EMAIL',
         value: contact.email,
         href: `mailto:${contact.email}`,
+        copy: true,
       },
       {
         kind: 'key-value',
@@ -229,6 +287,13 @@ export function contactCmd(): CommandResult {
         href: contact.linkedinUrl,
       },
     ],
+  };
+}
+
+function copyCmd(): CommandResult {
+  return {
+    lines: [text(`${profile.contact.email} → clipboard`, 'dim')],
+    copy: profile.contact.email,
   };
 }
 
@@ -273,8 +338,9 @@ function catCmd(arg: string, curDir: string): CommandResult {
 
   const fileName = paths.length === 1 ? paths[0]! : paths[1];
   const dir = paths.length === 1 ? curDir : paths[0]!;
-  const dirFiles = fileSystem[dir as keyof typeof fileSystem];
-  const file = dirFiles.find((f) => f === fileName);
+  const dirFiles = fileSystem[dir as keyof typeof fileSystem] as
+    readonly string[] | undefined;
+  const file = dirFiles?.find((f) => f === fileName);
   const content = file ? fileCommandResultMap[file] : null;
   return content ?? { lines: [text('file not found')] };
 }
@@ -285,7 +351,9 @@ function lsCmd(currDir: string): CommandResult {
   return {
     lines: [
       { kind: 'cmd', text: 'ls -la' },
-      ...dirFiles.map((f) => text(`-rw-  ${f}`)),
+      ...dirFiles.map((f) =>
+        mixed({ text: '-rw-  ', tone: 'dim' }, { text: f, cmd: `cat ${f}` })
+      ),
       text(`cd <module> or click the nav below`, 'dim'),
     ],
   };
@@ -387,12 +455,15 @@ export function runCommand({
       return historyCmd(history);
 
     case 'cat':
-      return args.length < 0
-        ? { lines: [text("cat doesn't work without arguments")] }
+      return args.length === 0
+        ? { lines: [text('usage: cat <file>  (try: ls)', 'dim')] }
         : catCmd(args[0]!, currDir);
 
     case 'about':
       return aboutCmd();
+
+    case 'copy':
+      return copyCmd();
 
     default:
       return {

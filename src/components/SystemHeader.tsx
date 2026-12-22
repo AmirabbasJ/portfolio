@@ -45,7 +45,7 @@ export function SystemHeader() {
           <span className="sys-label">UPTIME</span>
           <span className="sys-value">{uptime}</span>
         </div>
-        <div className="sys-cell">
+        <div className="sys-cell sys-cell--optional">
           <span className="sys-label">TYPE</span>
           <span className="sys-value sys-value--soft">linux</span>
         </div>
