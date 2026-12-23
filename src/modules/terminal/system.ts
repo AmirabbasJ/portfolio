@@ -1,6 +1,6 @@
 export const fileSystem = {
   home: ['status.txt'],
-  work: ['ETE.md', 'LINKDENT.md', 'DROPP.md', 'STARTDONE.md'],
+  work: ['ETE.md', 'LINKDENT.md', 'PERSA.md', 'DROPP.md', 'STARTDONE.md'],
   about: ['about.txt', 'skills.json'],
   contact: ['contact.md'],
 } as const;

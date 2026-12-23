@@ -54,6 +54,7 @@ const fileCommandResultMap: Record<string, CommandResult> = {
   'status.txt': statusCmd(),
   'ETE.md': experienceCmd(['ete']),
   'LINKDENT.md': experienceCmd(['linkdent']),
+  'PERSA.md': experienceCmd(['persa']),
   'DROPP.md': experienceCmd(['dropp']),
   'STARTDONE.md': experienceCmd(['startdone']),
   'about.txt': aboutCmd(),
@@ -115,7 +116,7 @@ export function whoamiCmd(): CommandResult {
         { text: ' — React, Next.js & TypeScript for 4+ years.' }
       ),
       text(
-        '  Frontend-first, full-stack capable — owning architecture and features end-to-end, from database to UI, with AI-assisted development.'
+        '  Frontend-focused, at home owning a product from first conversation to release, and working directly with the people who use it.'
       ),
       text(
         '  Currently at ETE — cross-border e-commerce across API, storefront, WMS, seller desk, and crawler.'
